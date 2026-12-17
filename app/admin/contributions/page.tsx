@@ -103,6 +103,23 @@ export default function AdminContributionsPage() {
     if (r.status === "approved" && (await savePostingDate(r.id, date))) await load();
   }
 
+  // Bulk posting date
+  const [bulkDate, setBulkDate] = useState("");
+
+  async function applyBulkDate() {
+    if (!bulkDate || selectedIds.length === 0) return;
+    if (!window.confirm(`Set posting date to ${postingLabel(bulkDate)} for ${selectedIds.length} contribution(s)?`)) return;
+    setBulkProcessing(true);
+    setError(null);
+    const { error } = await supabase.from("contributions").update({ post_date: bulkDate }).in("id", selectedIds);
+    if (error) setError(error.message);
+    else {
+      setPicked({});
+      await load();
+    }
+    setBulkProcessing(false);
+  }
+
   // Batch Selection State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -474,6 +491,25 @@ export default function AdminContributionsPage() {
             )}
           </div>
 
+          {/* Bulk posting date (both tabs) */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
+            <span>{selectedIds.length} selected</span>
+            <select value={bulkDate} onChange={(e) => setBulkDate(e.target.value)}>
+              <option value="">Posting date...</option>
+              {postingDates().map((d) => (
+                <option key={d} value={d}>{postingLabel(d)}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-secondary-sm"
+              disabled={!bulkDate || selectedIds.length === 0 || bulkProcessing}
+              onClick={applyBulkDate}
+            >
+              Update Posting Date
+            </button>
+          </div>
+
           {/* Batch Actions (Only visible in 'pending' tab) */}
           {activeTab === "pending" && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -536,8 +572,7 @@ export default function AdminContributionsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    {activeTab === "pending" && (
-                      <th style={{ width: 40 }}>
+                    <th style={{ width: 40 }}>
                         <input
                           type="checkbox"
                           checked={
@@ -548,7 +583,6 @@ export default function AdminContributionsPage() {
                           style={{ cursor: "pointer" }}
                         />
                       </th>
-                    )}
                     <th>Member</th>
                     <th>Account</th>
                     <th>Amount</th>
@@ -565,8 +599,7 @@ export default function AdminContributionsPage() {
 
                     return (
                       <tr key={r.id}>
-                        {activeTab === "pending" && (
-                          <td>
+                        <td>
                             <input
                               type="checkbox"
                               checked={isChecked}
@@ -574,7 +607,6 @@ export default function AdminContributionsPage() {
                               style={{ cursor: "pointer" }}
                             />
                           </td>
-                        )}
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                             <div
