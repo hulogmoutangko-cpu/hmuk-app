@@ -77,7 +77,14 @@ export default function MonitoringPage() {
   const marks: Record<string, [string, string]> = {
     paid: ["✓", "#16a34a"], pending: ["●", "#d97706"], unpaid: ["✗", "#ef4444"], none: ["", "inherit"],
   };
-  const sticky = { position: "sticky", left: 0, background: "var(--bg-card)", whiteSpace: "nowrap" } as const;
+  const line = "1px solid var(--border, #e5e7eb)";
+  // First column stays on the left, header rows stay on top while scrolling
+  const sticky = { position: "sticky", left: 0, zIndex: 1, background: "var(--bg-card, #fff)", whiteSpace: "nowrap", minWidth: 200, padding: "8px 14px", borderRight: line, borderBottom: line, textAlign: "left" } as const;
+  const head = { position: "sticky", top: 0, zIndex: 2, height: 34, background: "var(--bg-card, #fff)", borderBottom: line, borderRight: line, textAlign: "center", fontSize: 12 } as const;
+  const cellStyle = { textAlign: "center", minWidth: 52, padding: 6, borderBottom: line, borderRight: line } as const;
+  const [search, setSearch] = useState("");
+  const visible = shown.filter((r) => `${r.name} ${r.account}`.toLowerCase().includes(search.toLowerCase()));
+  const count = (kind: string) => rows.reduce((n, r) => n + r.cells.filter((x) => x === kind).length, 0);
 
   return (
     <div>
@@ -88,7 +95,23 @@ export default function MonitoringPage() {
           {new Set(accounts.map((a) => a.profile_id)).size} members · {accounts.length} accounts · {unpaidCount} missed payments
         </p>
 
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16, fontSize: 13 }}>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+          {([["Paid", count("paid"), "#16a34a"], ["Pending", count("pending"), "#d97706"], ["Unpaid", unpaidCount, "#ef4444"]] as const).map(([label, n, color]) => (
+            <div key={label} style={{ border: line, borderTop: `3px solid ${color}`, borderRadius: 10, padding: "10px 20px", minWidth: 120, background: "var(--bg-card, #fff)" }}>
+              <div style={{ fontSize: 12, color: "var(--text-sub)" }}>{label}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color }}>{n}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", marginBottom: 12, fontSize: 13 }}>
+          <input
+            type="search"
+            placeholder="Search member or account..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ padding: "8px 12px", borderRadius: 8, border: line, minWidth: 240 }}
+          />
           <label>
             <input type="checkbox" checked={unpaidOnly} onChange={(e) => setUnpaidOnly(e.target.checked)} />{" "}
             Show unpaid only
@@ -101,34 +124,38 @@ export default function MonitoringPage() {
         ) : loading ? (
           <p>Loading...</p>
         ) : (
-          <div className="table-wrapper">
-            <table className="table">
+          <div style={{ overflow: "auto", maxHeight: "65vh", border: line, borderRadius: 12, background: "var(--bg-card, #fff)" }}>
+            <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content", minWidth: "100%", fontSize: 13 }}>
               <thead>
                 <tr>
-                  <th style={sticky}>Member / Account</th>
+                  <th rowSpan={2} style={{ ...sticky, top: 0, zIndex: 3 }}>Member / Account</th>
+                  {["Dec 2026","Jan 2027","Feb 2027","Mar 2027","Apr 2027","May 2027","Jun 2027","Jul 2027","Aug 2027","Sep 2027","Oct 2027","Nov 2027"].map((m) => (
+                    <th key={m} colSpan={2} style={head}>{m}</th>
+                  ))}
+                </tr>
+                <tr>
                   {dates.map((d) => (
-                    <th key={d} style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                      {postingLabel(d).replace(/, /, " ’").replace("’20", "’")}
-                    </th>
+                    <th key={d} style={{ ...head, top: 34 }}>{Number(d.slice(8))}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {shown.map((r) => (
+                {visible.map((r) => (
                   <tr key={r.id}>
                     <td style={sticky}>
                       <strong>{r.name}</strong> ({r.count})
                       <div style={{ fontSize: 12, color: "var(--text-sub)" }}>{r.account}</div>
                     </td>
                     {r.cells.map((cell, i) => (
-                      <td key={dates[i]} title={cell} style={{ textAlign: "center", fontWeight: 800, color: marks[cell][1] }}>
+                      <td key={dates[i]} title={`${postingLabel(dates[i])}: ${cell === "none" ? "not due" : cell}`}
+                        style={{ ...cellStyle, fontWeight: 800, color: marks[cell][1], background: cell === "none" ? undefined : `${marks[cell][1]}1a` }}>
                         {marks[cell][0]}
                       </td>
                     ))}
                   </tr>
                 ))}
-                {shown.length === 0 && (
-                  <tr><td colSpan={dates.length + 1}>No accounts to show.</td></tr>
+                {visible.length === 0 && (
+                  <tr><td colSpan={dates.length + 1} style={{ padding: 16 }}>No accounts to show.</td></tr>
                 )}
               </tbody>
             </table>
