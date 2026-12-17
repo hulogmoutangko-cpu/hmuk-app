@@ -8,6 +8,7 @@ import { createClient } from "@/utils/supabase/client";
 import SignOutButton from "../sign-out-button";
 import ReferralShareCard from "@/components/ReferralShareCard";
 import OneSignalInit from "@/components/OneSignalInit";
+import NotificationPopup from "@/components/NotificationPopup";
 import ThemeToggle from "@/app/theme-toggle";
 import {
   Wallet,
@@ -120,6 +121,7 @@ export default function DashboardClient({
       }}
     >
       <OneSignalInit userId={user?.id} />
+      <NotificationPopup userId={user?.id} />
 
       <div
         style={{
