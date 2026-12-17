@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
+import Loading from "@/components/Loading";
 
 type Invitation = {
   id: string;
@@ -111,7 +112,7 @@ export default function AdminInvitesPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: "center", padding: 16 }}>Loading...</td>
+                  <td colSpan={4} style={{ textAlign: "center", padding: 16 }}><Loading /></td>
                 </tr>
               ) : invitations.length === 0 ? (
                 <tr>

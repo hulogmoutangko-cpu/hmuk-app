@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
+import Loading from "@/components/Loading";
 
 // --- Types based on your database schema ---
 interface UnifiedTransaction {
@@ -287,7 +288,7 @@ export default function FinancialReportPage() {
         
         <div style={{ overflowX: "auto" }}>
           {loading ? (
-            <div style={{ padding: 40, textAlign: "center", color: "#64748b", fontSize: 13 }}>Loading financial data...</div>
+            <Loading text="Loading financial data..." />
           ) : transactions.length === 0 ? (
             <div style={{ padding: 40, textAlign: "center", color: "#64748b", fontSize: 13 }}>No transactions found for this period.</div>
           ) : (

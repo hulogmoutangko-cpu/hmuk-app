@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
 import { manilaDate, cutoffFor, postingDates, postingLabel } from "@/utils/posting";
+import Loading from "@/components/Loading";
 
 type Member = { id: string; first_name: string | null; last_name: string | null; email: string | null };
 type Account = { id: string; profile_id: string; account_name: string; created_at: string };
@@ -122,7 +123,7 @@ export default function MonitoringPage() {
         {error ? (
           <p style={{ color: "#ef4444" }}>{error}</p>
         ) : loading ? (
-          <p>Loading...</p>
+          <Loading />
         ) : (
           <div style={{ overflow: "auto", maxHeight: "65vh", border: line, borderRadius: 12, background: "var(--bg-card, #fff)" }}>
             <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content", minWidth: "100%", fontSize: 13 }}>

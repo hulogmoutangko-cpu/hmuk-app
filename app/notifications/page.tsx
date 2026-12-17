@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { Bell, ArrowLeft, Check, X, Info } from "lucide-react";
+import Loading from "@/components/Loading";
 
 interface NotificationItem {
   id: string;
@@ -214,7 +215,7 @@ export default function NotificationsPage() {
         {/* Content Section */}
         {loading ? (
           <div style={{ textAlign: "center", padding: "40px 0", color: "var(--text-sub)" }}>
-            <p style={{ fontSize: 14, fontWeight: 500 }}>Loading notifications...</p>
+            <Loading text="Loading notifications..." />
           </div>
         ) : items.length === 0 ? (
           <div

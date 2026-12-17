@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import SignaturePad, { SignaturePadHandle } from "@/app/signature-pad";
+import Loading from "@/components/Loading";
 
 type Loan = {
   id: string;
@@ -337,7 +338,7 @@ export default function PayLoanPage() {
         )}
 
         {loadingLoans ? (
-          <p style={{ color: "var(--text-sub)", fontSize: 14 }}>Loading your loans...</p>
+          <Loading text="Loading your loans..." />
         ) : loans.length === 0 ? (
           <p style={{ color: "var(--text-sub)", fontSize: 14 }}>You don't have any active loans to pay.</p>
         ) : (

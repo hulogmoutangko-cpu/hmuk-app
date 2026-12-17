@@ -1,3 +1,5 @@
+import LoadingGif from "@/components/LoadingGif";
+
 export default function DashboardLoading() {
   return (
     <div style={{
@@ -25,11 +27,7 @@ export default function DashboardLoading() {
       }}>
         
         {/* GIF Loader */}
-        <img 
-          src="/loading.gif" 
-          alt="Loading..." 
-          style={{ width: "80px", height: "80px", objectFit: "contain" }} 
-        />
+        <LoadingGif size={80} />
 
         {/* Text and Branding */}
         <div style={{ textAlign: "center" }}>

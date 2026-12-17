@@ -57,6 +57,7 @@ export default function AdminNav({ email, firstName }: AdminNavProps) {
     { label: "Invites", href: "/admin/invites", icon: Ticket },
     { label: "Contributions", href: "/admin/contributions", icon: PiggyBank },
     { label: "Monitoring", href: "/admin/monitoring", icon: Users },
+    { label: "Loading Icon", href: "/admin/loading-icon", icon: Users },
     { label: "Loans", href: "/admin/loans", icon: Banknote },
     { label: "Payments", href: "/admin/loan-payments", icon: Receipt },
     { label: "Withdrawals", href: "/admin/withdrawals", icon: Wallet },
