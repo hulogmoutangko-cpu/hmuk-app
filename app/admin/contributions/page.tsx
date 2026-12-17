@@ -25,6 +25,7 @@ type Row = {
   amount: number | null;
   pay_date: string | null;
   post_date: string | null;
+  due_date?: string | null;
   signature_url: string | null;
   status: "pending" | "approved" | "rejected";
   coop_accounts: SingleOrArray<SupabaseCoopAccount> | null;
@@ -88,7 +89,7 @@ export default function AdminContributionsPage() {
 
   // Posting dates picked by the admin before approving
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const postingFor = (r: Row) => picked[r.id] ?? r.post_date ?? cutoffFor(r.pay_date!);
+  const postingFor = (r: Row) => picked[r.id] ?? r.post_date ?? cutoffFor(r.due_date || r.pay_date!);
 
   // Runs after approval, so the approval trigger does not overwrite it
   async function savePostingDate(id: string, date: string) {
@@ -110,7 +111,7 @@ export default function AdminContributionsPage() {
     const { data, error } = await supabase
       .from("contributions")
       .select(
-        "id, amount, pay_date, post_date, signature_url, status, coop_accounts(account_name, profile_id, profiles(id, first_name, last_name))"
+        "*, coop_accounts(account_name, profile_id, profiles(id, first_name, last_name))"
       )
       .eq("status", activeTab)
       .order("created_at", { ascending: false });
