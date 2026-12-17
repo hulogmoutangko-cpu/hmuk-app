@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
+import NotificationHistory from "./history";
 
 interface Profile {
   id: string;
@@ -697,6 +698,7 @@ export default function AdminNotificationsPage() {
               </div>
             </form>
           </div>
+          <NotificationHistory key={String(loading)} />
         </div>
       </div>
     </>
