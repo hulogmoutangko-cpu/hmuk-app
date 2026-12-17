@@ -23,6 +23,7 @@ type Row = {
   id: string;
   amount: number | null;
   pay_date: string | null;
+  post_date: string | null;
   signature_url: string | null;
   status: "pending" | "approved" | "rejected";
   coop_accounts: SingleOrArray<SupabaseCoopAccount> | null;
@@ -92,7 +93,7 @@ export default function AdminContributionsPage() {
     const { data, error } = await supabase
       .from("contributions")
       .select(
-        "id, amount, pay_date, signature_url, status, coop_accounts(account_name, profile_id, profiles(id, first_name, last_name))"
+        "id, amount, pay_date, post_date, signature_url, status, coop_accounts(account_name, profile_id, profiles(id, first_name, last_name))"
       )
       .eq("status", activeTab)
       .order("created_at", { ascending: false });
@@ -532,6 +533,7 @@ export default function AdminContributionsPage() {
                     <th>Account</th>
                     <th>Amount</th>
                     <th>Payment Date</th>
+                    <th>Posting Date</th>
                     <th>Signature</th>
                     {activeTab === "pending" && <th style={{ textAlign: "right" }}>Actions</th>}
                   </tr>
@@ -584,6 +586,11 @@ export default function AdminContributionsPage() {
                                 year: "numeric",
                               })
                             : "—"}
+                        </td>
+                        <td style={{ color: "var(--text-sub)", fontSize: 13 }}>
+                          {r.post_date
+                            ? new Date(r.post_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+                            : "Not posted"}
                         </td>
                         <td>
                           {r.signature_url ? (
