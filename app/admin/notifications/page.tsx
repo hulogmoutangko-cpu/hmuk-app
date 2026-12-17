@@ -91,6 +91,26 @@ export default function AdminNotificationsPage() {
   const [type, setType] = useState<NotificationType>("info");
 
   const [loading, setLoading] = useState(false);
+  const [image, setImage] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+
+  useEffect(() => {
+    if (!image) return setPreview("");
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+
+  function pickImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    if (file && (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024)) {
+      e.target.value = "";
+      setStatus({ type: "error", message: "Use a JPG, PNG or WEBP image up to 2 MB." });
+      return setImage(null);
+    }
+    setStatus(null);
+    setImage(file);
+  }
   const [status, setStatus] = useState<
     | {
         type: "success" | "error" | "warning";
@@ -204,6 +224,14 @@ export default function AdminNotificationsPage() {
     setLoading(true);
 
     try {
+      let imageUrl: string | null = null;
+      if (image) {
+        const path = `${crypto.randomUUID()}.${image.type.split("/")[1]}`;
+        const { error: uploadError } = await supabase.storage.from("notification-images").upload(path, image);
+        if (uploadError) throw uploadError;
+        imageUrl = supabase.storage.from("notification-images").getPublicUrl(path).data.publicUrl;
+      }
+
       const { data: notif, error: notifErr } = await supabase
         .from("notifications")
         .insert({
@@ -211,6 +239,7 @@ export default function AdminNotificationsPage() {
           message: cleanMessage,
           type,
           target_type: targetType,
+          image_url: imageUrl,
         })
         .select()
         .single();
@@ -250,6 +279,7 @@ export default function AdminNotificationsPage() {
           message: cleanMessage,
           targetType,
           recipientIds,
+          imageUrl,
         }),
       });
 
@@ -283,6 +313,7 @@ export default function AdminNotificationsPage() {
 
       setTitle("");
       setMessage("");
+      setImage(null);
       setSelectedUserIds([]);
       setSearch("");
     } catch (error) {
@@ -570,6 +601,17 @@ export default function AdminNotificationsPage() {
                     />
                   </div>
 
+                  <div style={{ padding: 16, fontSize: 13 }}>
+                    <div className="label">Image (optional, up to 2 MB)</div>
+                    {image ? (
+                      <button type="button" className="small-button" onClick={() => setImage(null)}>
+                        Remove {image.name}
+                      </button>
+                    ) : (
+                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pickImage} />
+                    )}
+                  </div>
+
                   {/* Send */}
                   <div className="send-row">
                     <div className="send-meta">
@@ -612,6 +654,9 @@ export default function AdminNotificationsPage() {
                       </div>
 
                       <div className="push-notification">
+                        {preview && (
+                          <img src={preview} alt="" style={{ width: "100%", borderRadius: 8, marginBottom: 8 }} />
+                        )}
                         <div className="push-brand">
                           <span className="push-dot" />
                           HMUK

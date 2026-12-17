@@ -22,6 +22,7 @@ export async function POST(request: Request) {
       message,
       targetType,
       recipientIds = [],
+      imageUrl,
     } = await request.json();
 
     if (!title || !message) {
@@ -72,6 +73,12 @@ export async function POST(request: Request) {
           en: message,
         },
       };
+    }
+
+    if (imageUrl) {
+      payload.big_picture = imageUrl; // Android
+      payload.chrome_web_image = imageUrl; // Chrome
+      payload.ios_attachments = { image: imageUrl };
     }
 
     console.log("Sending OneSignal notification:", {

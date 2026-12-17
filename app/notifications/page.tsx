@@ -48,7 +48,8 @@ export default function NotificationsPage() {
           id,
           title,
           message,
-          type
+          type,
+          image_url
         )
       `)
       .eq("user_id", user.id)
@@ -475,6 +476,13 @@ export default function NotificationsPage() {
                   wordBreak: "break-word",
                 }}
               >
+                {(selectedNotification.notifications as any)?.image_url && (
+                  <img
+                    src={(selectedNotification.notifications as any).image_url}
+                    alt=""
+                    style={{ display: "block", width: "100%", borderRadius: 10, marginBottom: 12 }}
+                  />
+                )}
                 {selectedNotification.notifications?.message ?? "No text details provided."}
               </div>
 
