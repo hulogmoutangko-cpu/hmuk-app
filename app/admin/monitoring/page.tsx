@@ -3,17 +3,14 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
+import { manilaDate, cutoffFor, postingDates, postingLabel } from "@/utils/posting";
 
 type Member = { id: string; first_name: string | null; last_name: string | null; email: string | null };
 type Account = { id: string; profile_id: string; account_name: string; created_at: string };
-type Contribution = { account_id: string; pay_date: string; due_date?: string | null; status: string };
-
-const thisMonth = () =>
-  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }).slice(0, 7);
+type Contribution = { account_id: string; pay_date: string; due_date?: string | null; status: string; post_date?: string | null };
 
 export default function MonitoringPage() {
   const [supabase] = useState(() => createClient());
-  const [period, setPeriod] = useState(thisMonth);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -43,32 +40,44 @@ export default function MonitoringPage() {
       .finally(() => setLoading(false));
   }, [supabase]);
 
-  // A payment counts for its due date month (or payment date if there is no due date)
-  const inPeriod = payments.filter((c) => (c.due_date || c.pay_date).slice(0, 7) === period);
-  const approved = new Set(inPeriod.filter((c) => c.status === "approved").map((c) => c.account_id));
-  const pending = new Set(inPeriod.filter((c) => c.status === "pending").map((c) => c.account_id));
+  const dates = postingDates();
+  const today = manilaDate();
 
-  const rows = members
-    .map((m) => {
-      const own = accounts.filter((a) => a.profile_id === m.id);
-      // Accounts opened after the selected month do not owe for it
-      const due = own.filter(
-        (a) => new Date(a.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }).slice(0, 7) <= period
-      );
+  // "account|posting date" -> status (approved wins over pending)
+  const status = new Map<string, string>();
+  for (const c of payments) {
+    if (c.status === "rejected") continue;
+    const key = `${c.account_id}|${cutoffFor(c.post_date || c.due_date || c.pay_date)}`;
+    if (status.get(key) !== "approved") status.set(key, c.status);
+  }
+
+  const rows = accounts
+    .map((a) => {
+      const m = members.find((x) => x.id === a.profile_id);
+      const opened = manilaDate(new Date(a.created_at));
+      const cells = dates.map((d) => {
+        const s = status.get(`${a.id}|${d}`);
+        if (s === "approved") return "paid";
+        if (s === "pending") return "pending";
+        // Not owed if the account opened later; not yet unpaid until the date passes
+        return opened <= d && d < today ? "unpaid" : "none";
+      });
       return {
-        id: m.id,
-        name: [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "Unnamed Member",
-        total: own.length,
-        paid: due.filter((a) => approved.has(a.id)).length,
-        pending: due.filter((a) => !approved.has(a.id) && pending.has(a.id)).length,
-        unpaid: due.filter((a) => !approved.has(a.id) && !pending.has(a.id)).map((a) => a.account_name),
+        id: a.id,
+        name: [m?.first_name, m?.last_name].filter(Boolean).join(" ") || m?.email || "Unnamed Member",
+        account: a.account_name,
+        count: accounts.filter((x) => x.profile_id === a.profile_id).length,
+        cells,
       };
     })
-    .filter((r) => r.total > 0)
-    .sort((a, b) => b.unpaid.length - a.unpaid.length || a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name) || a.account.localeCompare(b.account));
 
-  const shown = unpaidOnly ? rows.filter((r) => r.unpaid.length > 0) : rows;
-  const unpaidCount = rows.reduce((n, r) => n + r.unpaid.length, 0);
+  const shown = unpaidOnly ? rows.filter((r) => r.cells.includes("unpaid")) : rows;
+  const unpaidCount = rows.reduce((n, r) => n + r.cells.filter((x) => x === "unpaid").length, 0);
+  const marks: Record<string, [string, string]> = {
+    paid: ["✓", "#16a34a"], pending: ["●", "#d97706"], unpaid: ["✗", "#ef4444"], none: ["", "inherit"],
+  };
+  const sticky = { position: "sticky", left: 0, background: "var(--bg-card)", whiteSpace: "nowrap" } as const;
 
   return (
     <div>
@@ -76,18 +85,15 @@ export default function MonitoringPage() {
       <div className="dashboard-container">
         <h1 style={{ fontSize: 24, fontWeight: 800, margin: "4px 0" }}>Contribution Monitoring</h1>
         <p style={{ color: "var(--text-sub)", fontSize: 13 }}>
-          {rows.length} members · {accounts.length} accounts · {unpaidCount} unpaid for this period
+          {new Set(accounts.map((a) => a.profile_id)).size} members · {accounts.length} accounts · {unpaidCount} missed payments
         </p>
 
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16, fontSize: 13 }}>
           <label>
-            Period:{" "}
-            <input type="month" value={period} onChange={(e) => setPeriod(e.target.value || thisMonth())} />
-          </label>
-          <label>
             <input type="checkbox" checked={unpaidOnly} onChange={(e) => setUnpaidOnly(e.target.checked)} />{" "}
             Show unpaid only
           </label>
+          <span>✓ Paid · ● Pending · ✗ Unpaid · blank = not yet due</span>
         </div>
 
         {error ? (
@@ -99,23 +105,30 @@ export default function MonitoringPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Member</th><th>Accounts</th><th>Paid</th><th>Pending</th><th>Unpaid Accounts</th>
+                  <th style={sticky}>Member / Account</th>
+                  {dates.map((d) => (
+                    <th key={d} style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                      {postingLabel(d).replace(/, /, " ’").replace("’20", "’")}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id}>
-                    <td style={{ fontWeight: 600 }}>{r.name}</td>
-                    <td>{r.total}</td>
-                    <td>{r.paid}</td>
-                    <td>{r.pending}</td>
-                    <td style={{ color: r.unpaid.length ? "#ef4444" : "var(--text-sub)" }}>
-                      {r.unpaid.join(", ") || "None"}
+                    <td style={sticky}>
+                      <strong>{r.name}</strong> ({r.count})
+                      <div style={{ fontSize: 12, color: "var(--text-sub)" }}>{r.account}</div>
                     </td>
+                    {r.cells.map((cell, i) => (
+                      <td key={dates[i]} title={cell} style={{ textAlign: "center", fontWeight: 800, color: marks[cell][1] }}>
+                        {marks[cell][0]}
+                      </td>
+                    ))}
                   </tr>
                 ))}
                 {shown.length === 0 && (
-                  <tr><td colSpan={5}>No members to show.</td></tr>
+                  <tr><td colSpan={dates.length + 1}>No accounts to show.</td></tr>
                 )}
               </tbody>
             </table>

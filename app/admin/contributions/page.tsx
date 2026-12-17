@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
+import { cutoffFor, postingDates, postingLabel } from "@/utils/posting";
 
 type SingleOrArray<T> = T | T[];
 
@@ -84,6 +85,22 @@ export default function AdminContributionsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+
+  // Posting dates picked by the admin before approving
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const postingFor = (r: Row) => picked[r.id] ?? r.post_date ?? cutoffFor(r.pay_date!);
+
+  // Runs after approval, so the approval trigger does not overwrite it
+  async function savePostingDate(id: string, date: string) {
+    const { error } = await supabase.from("contributions").update({ post_date: date }).eq("id", id);
+    if (error) setError(error.message);
+    return !error;
+  }
+
+  async function changePostingDate(r: Row, date: string) {
+    setPicked((p) => ({ ...p, [r.id]: date }));
+    if (r.status === "approved" && (await savePostingDate(r.id, date))) await load();
+  }
 
   // Batch Selection State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -223,6 +240,7 @@ export default function AdminContributionsPage() {
       setError(error.message);
     } else {
       if (status === "approved" && targetRow) {
+        await savePostingDate(id, postingFor(targetRow));
         const { userId } = getMemberDetails(targetRow);
         if (userId) {
           await sendApprovalNotification([userId], fmt(targetRow.amount));
@@ -255,6 +273,7 @@ export default function AdminContributionsPage() {
     } else {
       if (status === "approved") {
         for (const row of targetRows) {
+          await savePostingDate(row.id, postingFor(row));
           const { userId } = getMemberDetails(row);
           if (userId) {
             await sendApprovalNotification([userId], fmt(row.amount));
@@ -587,10 +606,12 @@ export default function AdminContributionsPage() {
                               })
                             : "—"}
                         </td>
-                        <td style={{ color: "var(--text-sub)", fontSize: 13 }}>
-                          {r.post_date
-                            ? new Date(r.post_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
-                            : "Not posted"}
+                        <td>
+                          <select value={postingFor(r)} onChange={(e) => changePostingDate(r, e.target.value)}>
+                            {Array.from(new Set([postingFor(r), ...postingDates()])).map((d) => (
+                              <option key={d} value={d}>{postingLabel(d)}</option>
+                            ))}
+                          </select>
                         </td>
                         <td>
                           {r.signature_url ? (
