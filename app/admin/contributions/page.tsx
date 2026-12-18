@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
+import ManualPost from "./manual-post";
 import { cutoffFor, postingDates, postingLabel } from "@/utils/posting";
 
 type SingleOrArray<T> = T | T[];
@@ -26,6 +27,7 @@ type Row = {
   pay_date: string | null;
   post_date: string | null;
   due_date?: string | null;
+  manual?: boolean;
   signature_url: string | null;
   status: "pending" | "approved" | "rejected";
   coop_accounts: SingleOrArray<SupabaseCoopAccount> | null;
@@ -80,6 +82,7 @@ export default function AdminContributionsPage() {
   const [activeSignature, setActiveSignature] = useState<string | null>(null);
 
   // Tab State
+  const [showManual, setShowManual] = useState(false);
   const [activeTab, setActiveTab] = useState<"pending" | "approved">("pending");
 
   // Search & Date Filter State
@@ -340,7 +343,11 @@ export default function AdminContributionsPage() {
           <p style={{ margin: 0, color: "var(--text-sub)", fontSize: 13 }}>
             Review, approve, or reject contribution records submitted by members.
           </p>
+          <button type="button" className="btn-secondary-sm" style={{ marginTop: 10 }} onClick={() => setShowManual((v) => !v)}>
+            {showManual ? "Close manual posting" : "Post manually"}
+          </button>
         </div>
+        {showManual && <ManualPost onDone={() => load()} />}
 
         {/* Tab Switcher */}
         <div
@@ -656,7 +663,7 @@ export default function AdminContributionsPage() {
                               View Sig
                             </button>
                           ) : (
-                            <span style={{ color: "var(--text-sub)", fontSize: 12 }}>—</span>
+                            <span style={{ color: "var(--text-sub)", fontSize: 12 }}>{r.manual ? "Manual" : "—"}</span>
                           )}
                         </td>
                         {activeTab === "pending" && (
@@ -792,7 +799,7 @@ export default function AdminContributionsPage() {
                           View Signature
                         </button>
                       ) : (
-                        <span>—</span>
+                        <span>{r.manual ? "Manual" : "—"}</span>
                       )}
                     </div>
                   </div>
