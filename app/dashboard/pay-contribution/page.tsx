@@ -21,7 +21,17 @@ export default function PayContributionPage() {
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
   const [payDate] = useState(new Date().toISOString().slice(0, 10));
   
+  const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
+  const [banks, setBanks] = useState<{ id: string; name: string; last4: string | null }[]>([]);
+  const [bank, setBank] = useState("");
+  const [reference, setReference] = useState("");
+  const [proof, setProof] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    supabase.from("cash_accounts").select("id, name, last4").eq("is_active", true).order("name")
+      .then(({ data }) => setBanks(data ?? []));
+  }, [supabase]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,6 +111,11 @@ export default function PayContributionPage() {
       setError("Please enter a valid contribution amount.");
       return;
     }
+    if (method === "bank_transfer") {
+      if (!bank) { setError("Please choose the bank you paid to."); return; }
+      if (!reference.trim() && !proof) { setError("Please enter the reference number or upload a screenshot."); return; }
+      if (proof && (!proof.type.startsWith("image/") || proof.size > 3 * 1024 * 1024)) { setError("Screenshot must be an image up to 3 MB."); return; }
+    }
     if (!sigRef.current || sigRef.current.isEmpty()) {
       setError("Please provide your signature to confirm this payment.");
       return;
@@ -135,14 +150,26 @@ export default function PayContributionPage() {
       } = supabase.storage.from("contribution-signatures").getPublicUrl(path);
 
       // 2. Loop through each selected account and call the updated RPC function
+      let proofUrl: string | null = null;
+      if (method === "bank_transfer" && proof) {
+        const proofPath = `${user.id}/proof-${crypto.randomUUID()}.${proof.type.split("/")[1]}`;
+        const { error: proofError } = await supabase.storage.from("contribution-signatures").upload(proofPath, proof);
+        if (proofError) throw proofError;
+        proofUrl = supabase.storage.from("contribution-signatures").getPublicUrl(proofPath).data.publicUrl;
+      }
+
       for (const accId of selectedAccountIds) {
-        const { error: rpcError } = await supabase.rpc("create_contribution_with_penalty", {
+        const { error: rpcError } = await supabase.rpc("submit_contribution_with_payment", {
           p_account_id: accId,
           p_amount: parsedAmount,
           p_due_date: dueDate,        // Saved to track payment targets
           p_pay_date: payDate,
           p_signature_url: publicUrl,
           p_penalty_amount: isLate ? penaltyPerAccount : 0,
+          p_method: method,
+          p_bank: method === "bank_transfer" ? bank : null,
+          p_reference: method === "bank_transfer" ? reference.trim() : null,
+          p_proof_url: proofUrl,
         });
 
         if (rpcError) throw rpcError;
@@ -482,6 +509,36 @@ export default function PayContributionPage() {
                 </div>
               </div>
             )}
+
+            {/* Payment type */}
+            <div style={{ display: "grid", gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-sub)" }}>Payment Type</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                {([["cash", "Cash"], ["bank_transfer", "Bank Transfer"]] as const).map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => setMethod(v)}
+                    style={{ flex: 1, padding: 10, borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: "pointer",
+                      border: `1px solid ${method === v ? "var(--primary, #4f46e5)" : "var(--border-color)"}`,
+                      background: method === v ? "var(--primary-light, #eef2ff)" : "transparent", color: "inherit" }}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {method === "bank_transfer" && (
+                <>
+                  <select value={bank} onChange={(e) => setBank(e.target.value)}
+                    style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid var(--border-color)", background: "var(--bg-card)", color: "inherit", fontSize: 14 }}>
+                    <option value="">Select the bank you paid to...</option>
+                    {banks.map((b) => <option key={b.id} value={`${b.name}${b.last4 ? ` ····${b.last4}` : ""}`}>{b.name}{b.last4 ? ` ····${b.last4}` : ""}</option>)}
+                  </select>
+                  <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} placeholder="Reference number"
+                    style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid var(--border-color)", background: "var(--bg-card)", color: "inherit", fontSize: 14 }} />
+                  <label style={{ fontSize: 12, color: "var(--text-sub)" }}>
+                    Or upload a screenshot of your transfer{" "}
+                    <input type="file" accept="image/*" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
+                  </label>
+                </>
+              )}
+            </div>
 
             {/* Signature Area */}
             <div>

@@ -28,6 +28,10 @@ type Row = {
   post_date: string | null;
   due_date?: string | null;
   manual?: boolean;
+  payment_method?: string | null;
+  payment_bank?: string | null;
+  reference_no?: string | null;
+  proof_url?: string | null;
   signature_url: string | null;
   status: "pending" | "approved" | "rejected";
   coop_accounts: SingleOrArray<SupabaseCoopAccount> | null;
@@ -82,6 +86,19 @@ export default function AdminContributionsPage() {
   const [activeSignature, setActiveSignature] = useState<string | null>(null);
 
   // Tab State
+  const paymentInfo = (r: Row) =>
+    r.payment_method ? (
+      <div style={{ fontSize: 11, marginTop: 2 }}>
+        {r.payment_method === "cash" ? "Cash" : `Bank: ${r.payment_bank ?? ""}`}
+        {r.reference_no ? ` · Ref ${r.reference_no}` : ""}
+        {r.proof_url && (
+          <button type="button" onClick={() => setActiveSignature(r.proof_url!)}
+            style={{ marginLeft: 6, background: "none", border: 0, padding: 0, color: "var(--primary, #4f46e5)", cursor: "pointer", fontSize: 11 }}>
+            View proof
+          </button>
+        )}
+      </div>
+    ) : null;
   const [showManual, setShowManual] = useState(false);
   const [activeTab, setActiveTab] = useState<"pending" | "approved">("pending");
 
@@ -635,7 +652,7 @@ export default function AdminContributionsPage() {
                             <span style={{ fontWeight: 600 }}>{memberName}</span>
                           </div>
                         </td>
-                        <td style={{ color: "var(--text-sub)" }}>{accountName}</td>
+                        <td style={{ color: "var(--text-sub)" }}>{accountName}{paymentInfo(r)}</td>
                         <td style={{ fontWeight: 700 }}>{fmt(r.amount)}</td>
                         <td style={{ color: "var(--text-sub)", fontSize: 13 }}>
                           {r.pay_date
