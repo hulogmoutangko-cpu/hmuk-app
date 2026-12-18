@@ -4,22 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import AdminNav from "../admin-nav";
 
-type Acct = "cash" | "bank";
+type Acct = string; // "cash" or a bank account id
 type Entry = {
   id: string; created_at: string; created_by: string; kind: string;
   from_account: Acct | null; to_account: Acct | null; amount: number; note: string; reversed_of: string | null;
 };
-
-const NAME: Record<Acct, string> = { cash: "Cash on Hand", bank: "Cash in Bank" };
-const ACTIONS = {
-  deposit: { label: "Deposit to bank (cash → bank)", kind: "transfer", from: "cash", to: "bank" },
-  withdraw: { label: "Withdraw from bank (bank → cash)", kind: "transfer", from: "bank", to: "cash" },
-  adj_in_cash: { label: "Other money received, not in the system (cash)", kind: "adjustment", from: null, to: "cash" },
-  adj_in_bank: { label: "Other money received, not in the system (bank)", kind: "adjustment", from: null, to: "bank" },
-  adj_out_cash: { label: "Expense or payout, not in the system (cash)", kind: "adjustment", from: "cash", to: null },
-  adj_out_bank: { label: "Expense or payout, not in the system (bank)", kind: "adjustment", from: "bank", to: null },
-} as const;
-type ActionKey = keyof typeof ACTIONS;
+type Bank = { id: string; name: string; last4: string | null; is_active: boolean };
+type Mode = "move" | "in" | "out";
 type Count = { id: string; created_at: string; created_by: string; counted_cash: number; counted_bank: number; expected_cash: number; expected_bank: number; note: string | null };
 
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -28,7 +19,12 @@ export default function CashPage() {
   const [supabase] = useState(() => createClient());
   const [entries, setEntries] = useState<Entry[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
-  const [action, setAction] = useState<ActionKey>("deposit");
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [mode, setMode] = useState<Mode>("move");
+  const [fromAcct, setFromAcct] = useState("cash");
+  const [toAcct, setToAcct] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankLast4, setBankLast4] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +40,9 @@ export default function CashPage() {
     if (error) return setError(error.message);
     const list = data as Entry[];
     setEntries(list);
+    const bk = await supabase.from("cash_accounts").select("*").order("created_at");
+    if (bk.error) return setError(bk.error.message);
+    setBanks(bk.data as Bank[]);
     const sys = await supabase.rpc("system_cash");
     if (sys.error) return setError(sys.error.message);
     setSystem(sys.data.map((r: { item: string; amount: number }) => ({ item: r.item, amount: Number(r.amount) })));
@@ -63,8 +62,14 @@ export default function CashPage() {
   const systemTotal = system.reduce((n, r) => n + r.amount, 0);
   const adjustments = entries.reduce((n, e) => n + (!e.from_account ? Number(e.amount) : !e.to_account ? -Number(e.amount) : 0), 0);
   const total = systemTotal + adjustments;
-  const bankBalance = entries.reduce((n, e) => n + (e.to_account === "bank" ? Number(e.amount) : 0) - (e.from_account === "bank" ? Number(e.amount) : 0), 0);
-  const balance = (a: Acct) => (a === "bank" ? bankBalance : total - bankBalance);
+  const bankOf = (id: string) =>
+    entries.reduce((n, e) => n + (e.to_account === id ? Number(e.amount) : 0) - (e.from_account === id ? Number(e.amount) : 0), 0);
+  const bankBalance = banks.reduce((n, b) => n + bankOf(b.id), 0);
+  const balance = (a: Acct) => (a === "cash" ? total - bankBalance : bankOf(a));
+  const activeBanks = banks.filter((b) => b.is_active);
+  const nameOf = (id: string | null) =>
+    id === null ? "Outside" : id === "cash" ? "Cash on Hand" : banks.find((b) => b.id === id)?.name ?? "Unknown account";
+  const choices = [{ id: "cash", name: "Cash on Hand" }, ...activeBanks.map((b) => ({ id: b.id, name: b.name }))];
   const reversed = new Set(entries.map((e) => e.reversed_of).filter(Boolean));
 
   async function record(row: Partial<Entry>) {
@@ -81,12 +86,32 @@ export default function CashPage() {
     const value = Math.round(Number(amount) * 100) / 100;
     if (!(value > 0)) return setError("Enter an amount greater than zero.");
     if (!note.trim()) return setError("A note is required so everyone knows what this was for.");
-    const a = ACTIONS[action];
-    if (await record({ kind: a.kind, from_account: a.from, to_account: a.to, amount: value, note: note.trim() })) {
+    const from = mode === "in" ? null : fromAcct;
+    const to = mode === "out" ? null : mode === "in" ? fromAcct : toAcct;
+    if (mode === "move" && (!to || from === to)) return setError("Choose two different accounts.");
+    if (await record({ kind: mode === "move" ? "transfer" : "adjustment", from_account: from, to_account: to, amount: value, note: note.trim() })) {
       setAmount("");
       setNote("");
       await load();
     }
+  }
+
+  async function addBank(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bankName.trim()) return setError("Enter the account name, for example BDO Savings.");
+    if (bankLast4 && !/^[0-9]{4}$/.test(bankLast4)) return setError("Last 4 digits must be exactly 4 numbers.");
+    setBusy(true);
+    const { error } = await supabase.from("cash_accounts").insert({ name: bankName.trim(), last4: bankLast4 || null });
+    if (error) setError(error.message);
+    else { setBankName(""); setBankLast4(""); setError(""); await load(); }
+    setBusy(false);
+  }
+
+  async function archiveBank(b: Bank) {
+    if (Math.abs(bankOf(b.id)) > 0.005) return setError("Move the remaining balance out of this account first.");
+    const { error } = await supabase.from("cash_accounts").update({ is_active: false }).eq("id", b.id);
+    if (error) setError(error.message);
+    else await load();
   }
 
   async function saveCount() {
@@ -119,19 +144,47 @@ export default function CashPage() {
         <p style={{ color: "var(--text-sub)", fontSize: 13 }}>The total always comes from the system (contributions, penalties, loan payments, loans released and withdrawals). You only record where the money is held. Entries can't be edited or deleted, only reversed.</p>
 
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-          {([["Cash on Hand", balance("cash"), "#16a34a"], ["Cash in Bank", balance("bank"), "#2563eb"], ["Total (matches system)", total, "#7c3aed"]] as const).map(([l, v, c]) => (
-            <div key={l} style={{ ...box, borderTop: `3px solid ${c}`, minWidth: 190 }}>
-              <div style={{ fontSize: 12, color: "var(--text-sub)" }}>{l}</div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: c }}>{peso(v)}</div>
+          {[
+            { l: "Cash on Hand", v: balance("cash"), c: "#16a34a", id: "" },
+            ...activeBanks.map((b) => ({ l: `${b.name}${b.last4 ? ` ····${b.last4}` : ""}`, v: bankOf(b.id), c: "#2563eb", id: b.id })),
+            { l: "Total (matches system)", v: total, c: "#7c3aed", id: "" },
+          ].map((x) => (
+            <div key={x.l} style={{ ...box, borderTop: `3px solid ${x.c}`, minWidth: 190 }}>
+              <div style={{ fontSize: 12, color: "var(--text-sub)" }}>{x.l}</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: x.c }}>{peso(x.v)}</div>
+              {x.id && (
+                <button type="button" onClick={() => archiveBank(banks.find((b) => b.id === x.id)!)}
+                  style={{ marginTop: 4, background: "none", border: 0, padding: 0, fontSize: 11, color: "var(--text-sub)", cursor: "pointer" }}>
+                  Archive
+                </button>
+              )}
             </div>
           ))}
         </div>
 
+        <form onSubmit={addBank} style={{ ...box, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", maxWidth: 520, marginBottom: 12 }}>
+          <strong style={{ width: "100%" }}>Add a bank or e-wallet account</strong>
+          <input style={{ ...field, flex: 1, minWidth: 160 }} maxLength={60} placeholder="Name, e.g. BDO Savings" value={bankName} onChange={(e) => setBankName(e.target.value)} />
+          <input style={{ ...field, width: 110 }} inputMode="numeric" maxLength={4} placeholder="Last 4 (optional)" value={bankLast4} onChange={(e) => setBankLast4(e.target.value)} />
+          <button type="submit" disabled={busy} className="btn-secondary-sm">Add</button>
+        </form>
+
         <form onSubmit={submit} style={{ ...box, display: "grid", gap: 10, maxWidth: 520, marginBottom: 20 }}>
           <strong>Record a movement</strong>
-          <select style={field} value={action} onChange={(e) => setAction(e.target.value as ActionKey)}>
-            {(Object.keys(ACTIONS) as ActionKey[]).map((k) => <option key={k} value={k}>{ACTIONS[k].label}</option>)}
+          <select style={field} value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+            <option value="move">Move money between accounts</option>
+            <option value="in">Other money received, not in the system</option>
+            <option value="out">Expense or payout, not in the system</option>
           </select>
+          <select style={field} value={fromAcct} onChange={(e) => setFromAcct(e.target.value)}>
+            {choices.map((c) => <option key={c.id} value={c.id}>{mode === "move" ? "From: " : mode === "in" ? "Into: " : "Out of: "}{c.name}</option>)}
+          </select>
+          {mode === "move" && (
+            <select style={field} value={toAcct} onChange={(e) => setToAcct(e.target.value)}>
+              <option value="">To...</option>
+              {choices.map((c) => <option key={c.id} value={c.id}>To: {c.name}</option>)}
+            </select>
+          )}
           <input style={field} type="number" min="0" step="0.01" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
           <input style={field} maxLength={200} placeholder="Note (what is this for?)" value={note} onChange={(e) => setNote(e.target.value)} />
           {error && <div style={{ color: "#ef4444", fontSize: 13 }}>{error}</div>}
@@ -187,7 +240,7 @@ export default function CashPage() {
                     {new Date(en.created_at).toLocaleString("en-US", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" })}
                   </td>
                   <td style={{ padding: "10px 12px" }}>
-                    {en.from_account ? NAME[en.from_account] : "Outside"} → {en.to_account ? NAME[en.to_account] : "Outside"}
+                    {nameOf(en.from_account)} → {nameOf(en.to_account)}
                     <div style={{ fontSize: 11, color: "var(--text-sub)" }}>
                       {en.kind.replace("_", " ")}{reversed.has(en.id) ? " · reversed" : ""}
                     </div>
